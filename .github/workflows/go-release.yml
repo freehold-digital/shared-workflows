@@ -1,0 +1,79 @@
+name: Go Release
+
+# Reusable goreleaser release for Go projects built from
+# freehold-digital/go-template. goreleaser, syft and cosign come from the
+# calling repo's mise config.
+#
+# The caller must grant `contents: write` and `id-token: write`.
+#
+# Keyless cosign signatures made here carry THIS workflow's identity, not the
+# caller's. Verify with:
+#
+#   --certificate-identity-regexp '^https://github\.com/freehold-digital/shared-workflows/\.github/workflows/go-release\.yml@'
+#   --certificate-oidc-issuer https://token.actions.githubusercontent.com
+
+on:
+  workflow_call:
+    inputs:
+      bump:
+        description: "When not run from a tag: patch, minor or major. Creates and pushes the next v* tag, then releases it."
+        required: false
+        type: string
+        default: "patch"
+      goreleaser-args:
+        description: "Arguments passed to goreleaser"
+        required: false
+        type: string
+        default: "release --clean"
+    secrets:
+      HOMEBREW_TAP_DEPLOY_KEY:
+        description: "Deploy key for a Homebrew tap, if the goreleaser config publishes one"
+        required: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+
+      # A tag push releases that tag. A manual run computes the next stable
+      # version from the latest v* tag and pushes it; a tag pushed with
+      # GITHUB_TOKEN starts no second run, so this job goes on to release it.
+      - name: Resolve release tag
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            echo "Releasing $GITHUB_REF_NAME"
+            exit 0
+          fi
+          STABLE='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+          LATEST=$(git tag --list 'v[0-9]*' --sort=-v:refname | grep -E "$STABLE" | head -1 || true)
+          LATEST="${LATEST:-v0.0.0}"
+          IFS='.' read -r MAJOR MINOR PATCH <<< "${LATEST#v}"
+          case "$BUMP" in
+            major) TAG="v$((MAJOR + 1)).0.0" ;;
+            minor) TAG="v${MAJOR}.$((MINOR + 1)).0" ;;
+            patch) TAG="v${MAJOR}.${MINOR}.$((PATCH + 1))" ;;
+            *) echo "::error::bump must be patch, minor or major, got '$BUMP'"; exit 1 ;;
+          esac
+          echo "Releasing $TAG ($BUMP from $LATEST)"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git tag "$TAG"
+          git push origin "refs/tags/$TAG"
+
+      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
+        with:
+          experimental: true
+
+      - name: Release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          HOMEBREW_TAP_DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+          ARGS: ${{ inputs.goreleaser-args }}
+        # ARGS is split on purpose: it is a list of arguments.
+        run: goreleaser $ARGS
