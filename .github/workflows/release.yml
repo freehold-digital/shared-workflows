@@ -1,15 +1,14 @@
-name: Go Release
+name: Release
 
-# Reusable goreleaser release for Go projects built from
-# freehold-digital/go-template. goreleaser, syft and cosign come from the
-# calling repo's mise config.
+# Reusable goreleaser release for any language goreleaser can build.
+# goreleaser, syft and cosign come from the calling repo's mise config.
 #
 # The caller must grant `contents: write` and `id-token: write`.
 #
 # Keyless cosign signatures made here carry THIS workflow's identity, not the
 # caller's. Verify with:
 #
-#   --certificate-identity-regexp '^https://github\.com/freehold-digital/shared-workflows/\.github/workflows/go-release\.yml@'
+#   --certificate-identity-regexp '^https://github\.com/freehold-digital/shared-workflows/\.github/workflows/release\.yml@'
 #   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 
 on:
@@ -25,6 +24,16 @@ on:
         required: false
         type: string
         default: "release --clean"
+      language:
+        description: "go, zig, or other. Empty detects it from the repo."
+        required: false
+        type: string
+        default: ""
+      apt-packages:
+        description: "Space-separated apt packages the build needs"
+        required: false
+        type: string
+        default: ""
     secrets:
       HOMEBREW_TAP_DEPLOY_KEY:
         description: "Deploy key for a Homebrew tap, if the goreleaser config publishes one"
@@ -66,9 +75,10 @@ jobs:
           git tag "$TAG"
           git push origin "refs/tags/$TAG"
 
-      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
+      - uses: freehold-digital/shared-workflows/.github/actions/setup@master
         with:
-          experimental: true
+          language: ${{ inputs.language }}
+          apt-packages: ${{ inputs.apt-packages }}
 
       - name: Release
         env:

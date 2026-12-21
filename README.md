@@ -1,19 +1,38 @@
 # shared-workflows
 
-Reusable GitHub Actions workflows for Freehold Digital projects.
+Reusable GitHub Actions workflows for Freehold Digital projects, in any
+language.
 
-The workflows hold no tool versions and no build commands. Each one sets up
-[mise](https://mise.jdx.dev/) from the calling repo's config and runs mise
-tasks, so CI uses the same toolchain and commands as a local checkout.
+The workflows hold no tool versions and no build commands. Each job sets up
+[mise](https://mise.jdx.dev/) from the calling repo's config and runs one
+mise task, so CI uses the same toolchain and commands as a local checkout.
+Moving a project onto them means giving it the standard task names, not
+rewriting its CI.
 
-## Go
+## The contract
 
-For projects built from
-[go-template](https://github.com/freehold-digital/go-template).
+A calling repo provides:
 
-### go-ci.yml
+| mise task  | Does                                   | Check name      |
+| ---------- | -------------------------------------- | --------------- |
+| `lint`     | formatting and static checks           | `ci / lint`     |
+| `build`    | compiles the project                   | `ci / build`    |
+| `test`     | runs the tests                         | `ci / test`     |
+| `security` | vulnerability and security scanners    | `ci / security` |
 
-Runs the `check` task, then the release pipeline as a snapshot.
+and names its calling job `ci`. The check names are then the same in every
+repo, so one ruleset covers them all:
+[rulesets/required-checks.json](rulesets/required-checks.json) requires those
+four on the default branch. Import it under Settings > Rules > Rulesets, for
+one repo or for the whole organization.
+
+A task under another name is passed as an input. A project with nothing to do
+for one check still needs the task; make it a no-op so the check reports.
+
+The mise `postinstall` hook, if there is one, must do nothing when `CI` is
+set.
+
+## ci.yml
 
 ```yaml
 # .github/workflows/ci.yml
@@ -24,17 +43,29 @@ on:
   pull_request:
 
 jobs:
-  ci:
-    uses: freehold-digital/shared-workflows/.github/workflows/go-ci.yml@master
+  ci: # this name is part of the check names
+    uses: freehold-digital/shared-workflows/.github/workflows/ci.yml@master
+    with:
+      snapshot-task: "release:snapshot"
 ```
 
-| Input           | Default              | Meaning                                              |
-| --------------- | -------------------- | ---------------------------------------------------- |
-| `check-task`    | `check`              | mise task that gates a merge                         |
-| `snapshot-task` | `release:snapshot`   | mise task for the snapshot release; empty skips it   |
-| `runs-on`       | `["ubuntu-latest"]`  | JSON list of runners for the check job               |
+| Input           | Default    | Meaning                                                       |
+| --------------- | ---------- | ------------------------------------------------------------- |
+| `language`      | detected   | `go`, `zig` or `other`; picks the build cache                 |
+| `lint-task`     | `lint`     | mise task for `ci / lint`                                     |
+| `build-task`    | `build`    | mise task for `ci / build`                                    |
+| `test-task`     | `test`     | mise task for `ci / test`                                     |
+| `security-task` | `security` | mise task for `ci / security`                                 |
+| `snapshot-task` | none       | mise task for a snapshot release; adds `ci / release-snapshot` |
+| `extra-test-os` | `[]`       | more runners for the test task; adds `ci / test (<os>)`       |
+| `apt-packages`  | none       | apt packages every job needs                                  |
 
-### go-release.yml
+Language support: every language gets its toolchain from mise. Go and Zig
+also get a build cache, and Go gets a `go mod tidy -diff` check in `lint`.
+Add a language by adding its cache to
+[.github/actions/setup](.github/actions/setup/action.yml).
+
+## release.yml
 
 Runs goreleaser. On a tag push it releases that tag. On a manual run it
 creates the next `v*` tag from `bump` and releases it.
@@ -58,16 +89,18 @@ permissions:
 
 jobs:
   release:
-    uses: freehold-digital/shared-workflows/.github/workflows/go-release.yml@master
+    uses: freehold-digital/shared-workflows/.github/workflows/release.yml@master
     with:
       bump: ${{ inputs.bump || 'patch' }}
     secrets: inherit
 ```
 
-| Input             | Default           | Meaning                                    |
-| ----------------- | ----------------- | ------------------------------------------ |
-| `bump`            | `patch`           | version bump for a manual run              |
-| `goreleaser-args` | `release --clean` | arguments passed to goreleaser             |
+| Input             | Default           | Meaning                          |
+| ----------------- | ----------------- | -------------------------------- |
+| `bump`            | `patch`           | version bump for a manual run    |
+| `goreleaser-args` | `release --clean` | arguments passed to goreleaser   |
+| `language`        | detected          | as above                         |
+| `apt-packages`    | none              | apt packages the build needs     |
 
 Cosign signatures made by this workflow carry this workflow's identity, not
 the calling repo's. Verify with:
@@ -75,16 +108,9 @@ the calling repo's. Verify with:
 ```sh
 cosign verify-blob checksums.txt \
   --bundle checksums.txt.sigstore.json \
-  --certificate-identity-regexp '^https://github\.com/freehold-digital/shared-workflows/\.github/workflows/go-release\.yml@' \
+  --certificate-identity-regexp '^https://github\.com/freehold-digital/shared-workflows/\.github/workflows/release\.yml@' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
-
-## What a calling repo needs
-
-- A mise config that pins its tools (Go, goreleaser, syft, cosign, linters).
-- mise tasks named `check` and `release:snapshot`, or the inputs above set to
-  other names.
-- A `postinstall` hook that does nothing when `CI` is set.
 
 ## License
 

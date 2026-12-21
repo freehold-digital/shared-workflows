@@ -1,0 +1,163 @@
+name: CI
+
+# Reusable CI for any language.
+#
+# The workflow holds no tool versions and no build commands. Each job sets up
+# the calling repo's toolchain with mise and runs one mise task, so CI uses
+# the same toolchain and commands as a local checkout.
+#
+# Job names are fixed so one ruleset can require the same checks in every
+# repo. With the calling job named `ci`, the checks are:
+#
+#   ci / lint    ci / build    ci / test    ci / security
+#
+# Do not rename a job here without updating rulesets/required-checks.json.
+
+on:
+  workflow_call:
+    inputs:
+      language:
+        description: "go, zig, or other. Empty detects it from the repo."
+        required: false
+        type: string
+        default: ""
+      lint-task:
+        description: "mise task for formatting and static checks"
+        required: false
+        type: string
+        default: "lint"
+      build-task:
+        description: "mise task that compiles the project"
+        required: false
+        type: string
+        default: "build"
+      test-task:
+        description: "mise task that runs the tests"
+        required: false
+        type: string
+        default: "test"
+      security-task:
+        description: "mise task for vulnerability and security scanners"
+        required: false
+        type: string
+        default: "security"
+      snapshot-task:
+        description: "mise task that runs the release pipeline without publishing; empty skips the job"
+        required: false
+        type: string
+        default: ""
+      extra-test-os:
+        description: "JSON list of additional runners to run the test task on, e.g. [\"macos-latest\",\"windows-latest\"]"
+        required: false
+        type: string
+        default: "[]"
+      apt-packages:
+        description: "Space-separated apt packages every job needs"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - id: setup
+        uses: freehold-digital/shared-workflows/.github/actions/setup@master
+        with:
+          language: ${{ inputs.language }}
+          apt-packages: ${{ inputs.apt-packages }}
+      - name: go.mod is tidy
+        if: steps.setup.outputs.language == 'go'
+        run: go mod tidy -diff
+      - name: Lint
+        env:
+          TASK: ${{ inputs.lint-task }}
+        run: mise run "$TASK"
+
+  build:
+    name: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: freehold-digital/shared-workflows/.github/actions/setup@master
+        with:
+          language: ${{ inputs.language }}
+          apt-packages: ${{ inputs.apt-packages }}
+      - name: Build
+        env:
+          TASK: ${{ inputs.build-task }}
+        run: mise run "$TASK"
+
+  test:
+    name: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: freehold-digital/shared-workflows/.github/actions/setup@master
+        with:
+          language: ${{ inputs.language }}
+          apt-packages: ${{ inputs.apt-packages }}
+      - name: Test
+        env:
+          TASK: ${{ inputs.test-task }}
+        run: mise run "$TASK"
+
+  security:
+    name: security
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: freehold-digital/shared-workflows/.github/actions/setup@master
+        with:
+          language: ${{ inputs.language }}
+          apt-packages: ${{ inputs.apt-packages }}
+      - name: Security
+        env:
+          TASK: ${{ inputs.security-task }}
+        run: mise run "$TASK"
+
+  # Optional, and not part of the standard ruleset: the same tests on other
+  # platforms. These report as `ci / test (<os>)`.
+  test-os:
+    name: test (${{ matrix.os }})
+    if: inputs.extra-test-os != '[]'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.extra-test-os) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: freehold-digital/shared-workflows/.github/actions/setup@master
+        with:
+          language: ${{ inputs.language }}
+      - name: Test
+        shell: bash
+        env:
+          TASK: ${{ inputs.test-task }}
+        run: mise run "$TASK"
+
+  # Optional: runs the release pipeline as a snapshot, so a broken release
+  # config shows up before a tag does.
+  release-snapshot:
+    name: release-snapshot
+    if: inputs.snapshot-task != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # goreleaser reads git state; a shallow clone breaks its version math.
+          fetch-depth: 0
+      - uses: freehold-digital/shared-workflows/.github/actions/setup@master
+        with:
+          language: ${{ inputs.language }}
+          apt-packages: ${{ inputs.apt-packages }}
+      - name: Release snapshot (no publish)
+        env:
+          TASK: ${{ inputs.snapshot-task }}
+        run: mise run "$TASK"

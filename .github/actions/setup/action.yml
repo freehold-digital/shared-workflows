@@ -1,0 +1,77 @@
+name: Project setup
+description: >-
+  Installs the calling repo's toolchain with mise and restores the build
+  cache for its language. Run after actions/checkout.
+
+inputs:
+  language:
+    description: "go, zig, or other. Empty detects it from the files in the repo."
+    required: false
+    default: ""
+  apt-packages:
+    description: "Space-separated apt packages to install first (Linux runners only)"
+    required: false
+    default: ""
+
+outputs:
+  language:
+    description: "The language in use"
+    value: ${{ steps.lang.outputs.language }}
+
+runs:
+  using: composite
+  steps:
+    - name: Detect language
+      id: lang
+      shell: bash
+      env:
+        LANGUAGE: ${{ inputs.language }}
+      run: |
+        lang="$LANGUAGE"
+        if [ -z "$lang" ]; then
+          if [ -f go.mod ]; then lang=go
+          elif [ -f build.zig ]; then lang=zig
+          else lang=other
+          fi
+        fi
+        echo "language=$lang" >> "$GITHUB_OUTPUT"
+        echo "Language: $lang"
+
+    - name: Install system packages
+      if: inputs.apt-packages != '' && runner.os == 'Linux'
+      shell: bash
+      env:
+        PACKAGES: ${{ inputs.apt-packages }}
+      # PACKAGES is split on purpose: it is a list.
+      run: |
+        sudo apt-get update -q
+        sudo apt-get install -y $PACKAGES
+
+    # Every tool version comes from the calling repo's mise config.
+    - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
+      with:
+        experimental: true
+
+    - name: Go build and module cache
+      if: steps.lang.outputs.language == 'go'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/go/pkg/mod
+          ~/.cache/go-build
+          ~/Library/Caches/go-build
+          ~\AppData\Local\go-build
+        key: go-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ hashFiles('**/go.sum') }}
+        restore-keys: |
+          go-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-
+
+    - name: Zig cache
+      if: steps.lang.outputs.language == 'zig'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cache/zig
+          .zig-cache
+        key: zig-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ hashFiles('**/build.zig.zon') }}
+        restore-keys: |
+          zig-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-
