@@ -122,9 +122,10 @@ jobs:
         run: mise run "$TASK"
 
   # Optional, and not part of the standard ruleset: the same tests on other
-  # platforms. These report as `ci / test (<os>)`.
+  # platforms. These report as `ci / test-os (<os>)`. The name is static
+  # because a skipped matrix job cannot expand an expression in its name.
   test-os:
-    name: test (${{ matrix.os }})
+    name: test-os
     if: inputs.extra-test-os != '[]'
     runs-on: ${{ matrix.os }}
     strategy:

@@ -52,8 +52,11 @@ runs:
       with:
         experimental: true
 
+    # Build caches are restored everywhere but saved only from the default
+    # branch: pull requests can read that cache, and saving one per pull
+    # request would fill the repository's cache quota.
     - name: Go build and module cache
-      if: steps.lang.outputs.language == 'go'
+      if: steps.lang.outputs.language == 'go' && github.ref_name == github.event.repository.default_branch
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
@@ -65,9 +68,33 @@ runs:
         restore-keys: |
           go-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-
 
+    - name: Go build and module cache (read only)
+      if: steps.lang.outputs.language == 'go' && github.ref_name != github.event.repository.default_branch
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/go/pkg/mod
+          ~/.cache/go-build
+          ~/Library/Caches/go-build
+          ~\AppData\Local\go-build
+        key: go-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ hashFiles('**/go.sum') }}
+        restore-keys: |
+          go-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-
+
     - name: Zig cache
-      if: steps.lang.outputs.language == 'zig'
+      if: steps.lang.outputs.language == 'zig' && github.ref_name == github.event.repository.default_branch
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cache/zig
+          .zig-cache
+        key: zig-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ hashFiles('**/build.zig.zon') }}
+        restore-keys: |
+          zig-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-
+
+    - name: Zig cache (read only)
+      if: steps.lang.outputs.language == 'zig' && github.ref_name != github.event.repository.default_branch
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
           ~/.cache/zig

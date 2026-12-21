@@ -57,7 +57,7 @@ jobs:
 | `test-task`     | `test`     | mise task for `ci / test`                                     |
 | `security-task` | `security` | mise task for `ci / security`                                 |
 | `snapshot-task` | none       | mise task for a snapshot release; adds `ci / release-snapshot` |
-| `extra-test-os` | `[]`       | more runners for the test task; adds `ci / test (<os>)`       |
+| `extra-test-os` | `[]`       | more runners for the test task; adds `ci / test-os (<os>)`    |
 | `apt-packages`  | none       | apt packages every job needs                                  |
 
 Language support: every language gets its toolchain from mise. Go and Zig
