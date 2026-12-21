@@ -11,6 +11,10 @@ name: CI
 #
 #   ci / lint    ci / build    ci / test    ci / security
 #
+# A mise task the calling repo does not define is reported as a notice and
+# the check passes, so a repo can adopt the checks before it has work for
+# each one.
+#
 # Do not rename a job here without updating rulesets/required-checks.json.
 
 on:
@@ -42,10 +46,10 @@ on:
         type: string
         default: "security"
       snapshot-task:
-        description: "mise task that runs the release pipeline without publishing; empty skips the job"
+        description: "mise task that runs the release pipeline without publishing"
         required: false
         type: string
-        default: ""
+        default: "release:snapshot"
       extra-test-os:
         description: "JSON list of additional runners to run the test task on, e.g. [\"macos-latest\",\"windows-latest\"]"
         required: false
@@ -75,9 +79,9 @@ jobs:
         if: steps.setup.outputs.language == 'go'
         run: go mod tidy -diff
       - name: Lint
-        env:
-          TASK: ${{ inputs.lint-task }}
-        run: mise run "$TASK"
+        uses: freehold-digital/shared-workflows/.github/actions/mise-task@master
+        with:
+          task: ${{ inputs.lint-task }}
 
   build:
     name: build
@@ -89,9 +93,9 @@ jobs:
           language: ${{ inputs.language }}
           apt-packages: ${{ inputs.apt-packages }}
       - name: Build
-        env:
-          TASK: ${{ inputs.build-task }}
-        run: mise run "$TASK"
+        uses: freehold-digital/shared-workflows/.github/actions/mise-task@master
+        with:
+          task: ${{ inputs.build-task }}
 
   test:
     name: test
@@ -103,9 +107,9 @@ jobs:
           language: ${{ inputs.language }}
           apt-packages: ${{ inputs.apt-packages }}
       - name: Test
-        env:
-          TASK: ${{ inputs.test-task }}
-        run: mise run "$TASK"
+        uses: freehold-digital/shared-workflows/.github/actions/mise-task@master
+        with:
+          task: ${{ inputs.test-task }}
 
   security:
     name: security
@@ -117,9 +121,9 @@ jobs:
           language: ${{ inputs.language }}
           apt-packages: ${{ inputs.apt-packages }}
       - name: Security
-        env:
-          TASK: ${{ inputs.security-task }}
-        run: mise run "$TASK"
+        uses: freehold-digital/shared-workflows/.github/actions/mise-task@master
+        with:
+          task: ${{ inputs.security-task }}
 
   # Optional, and not part of the standard ruleset: the same tests on other
   # platforms. These report as `ci / test-os (<os>)`. The name is static
@@ -138,16 +142,15 @@ jobs:
         with:
           language: ${{ inputs.language }}
       - name: Test
-        shell: bash
-        env:
-          TASK: ${{ inputs.test-task }}
-        run: mise run "$TASK"
+        uses: freehold-digital/shared-workflows/.github/actions/mise-task@master
+        with:
+          task: ${{ inputs.test-task }}
 
-  # Optional: runs the release pipeline as a snapshot, so a broken release
-  # config shows up before a tag does.
+  # Not part of the standard ruleset: runs the release pipeline as a snapshot,
+  # so a broken release config shows up before a tag does. Passes with
+  # "nothing to run" in a repo that has no such task.
   release-snapshot:
     name: release-snapshot
-    if: inputs.snapshot-task != ''
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -159,6 +162,6 @@ jobs:
           language: ${{ inputs.language }}
           apt-packages: ${{ inputs.apt-packages }}
       - name: Release snapshot (no publish)
-        env:
-          TASK: ${{ inputs.snapshot-task }}
-        run: mise run "$TASK"
+        uses: freehold-digital/shared-workflows/.github/actions/mise-task@master
+        with:
+          task: ${{ inputs.snapshot-task }}

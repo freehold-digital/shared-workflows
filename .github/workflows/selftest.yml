@@ -1,0 +1,16 @@
+name: Self-test
+
+# This repo has no mise tasks, so calling ci.yml here exercises the
+# "nothing to run" path: every job must still pass.
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml

@@ -26,8 +26,13 @@ repo, so one ruleset covers them all:
 four on the default branch. Import it under Settings > Rules > Rulesets, for
 one repo or for the whole organization.
 
-A task under another name is passed as an input. A project with nothing to do
-for one check still needs the task; make it a no-op so the check reports.
+A task under another name is passed as an input. A task the repo does not
+define is not an error: the job prints "nothing to run" as a notice and
+passes. So a new or half-migrated project can call the workflow, and have the
+ruleset applied, before all four tasks exist. The cost is that a misspelled
+task name also passes; check the run's notices after changing task names.
+
+Moving an existing project onto this: see [MIGRATING.md](MIGRATING.md).
 
 The mise `postinstall` hook, if there is one, must do nothing when `CI` is
 set.
@@ -45,8 +50,6 @@ on:
 jobs:
   ci: # this name is part of the check names
     uses: freehold-digital/shared-workflows/.github/workflows/ci.yml@master
-    with:
-      snapshot-task: "release:snapshot"
 ```
 
 | Input           | Default    | Meaning                                                       |
@@ -56,7 +59,7 @@ jobs:
 | `build-task`    | `build`    | mise task for `ci / build`                                    |
 | `test-task`     | `test`     | mise task for `ci / test`                                     |
 | `security-task` | `security` | mise task for `ci / security`                                 |
-| `snapshot-task` | none       | mise task for a snapshot release; adds `ci / release-snapshot` |
+| `snapshot-task` | `release:snapshot` | mise task for `ci / release-snapshot` (not in the ruleset) |
 | `extra-test-os` | `[]`       | more runners for the test task; adds `ci / test-os (<os>)`    |
 | `apt-packages`  | none       | apt packages every job needs                                  |
 

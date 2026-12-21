@@ -1,0 +1,27 @@
+name: Run mise task
+description: >-
+  Runs one mise task from the calling repo. A task the repo does not define
+  is reported and passes, so a project can adopt the standard checks before
+  it has something for each of them to do.
+
+inputs:
+  task:
+    description: "Name of the mise task"
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        TASK: ${{ inputs.task }}
+      run: |
+        if [ -z "$TASK" ]; then
+          echo "::notice::No task configured for this check; nothing to run."
+          exit 0
+        fi
+        if ! mise tasks ls --no-header 2>/dev/null | awk '{print $1}' | grep -Fxq -- "$TASK"; then
+          echo "::notice::This repo has no mise task named '$TASK'; nothing to run."
+          exit 0
+        fi
+        mise run "$TASK"
